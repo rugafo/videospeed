@@ -3,14 +3,6 @@ document.addEventListener("DOMContentLoaded", function initializePopup() {
     window.open(chrome.runtime.getURL("options.html"));
   });
 
-  document.querySelector("#about").addEventListener("click", function openAbout() {
-    window.open("https://github.com/igrigorik/videospeed");
-  });
-
-  document.querySelector("#feedback").addEventListener("click", function openFeedback() {
-    window.open("https://github.com/igrigorik/videospeed/issues");
-  });
-
   document.querySelector("#enable").addEventListener("click", function enableExtension() {
     toggleEnabled(true, settingsSavedReloadMessage);
   });
