@@ -241,6 +241,7 @@ function defineVideoController() {
       (this.handleSeeked = mediaEventAction.bind(this))
     );
 
+    var controller = this.div;
     this.targetObserver = new MutationObserver(function observeTarget(mutations) {
       mutations.forEach(function observeMutation(mutation) {
         if (
@@ -249,7 +250,6 @@ function defineVideoController() {
             mutation.attributeName === "currentSrc")
         ) {
           log("mutation of A/V element", 5);
-          var controller = this.div;
           if (!mutation.target.src && !mutation.target.currentSrc) {
             controller.classList.add("vsc-nosource");
           } else {
