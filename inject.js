@@ -38,7 +38,7 @@ var tc = {
   6 - debug high verbosity + stack trace on each message
 */
 function log(message, level) {
-  verbosity = tc.settings.logLevel;
+  var verbosity = tc.settings.logLevel;
   if (typeof level === "undefined") {
     level = tc.settings.defaultLogLevel;
   }
@@ -58,7 +58,7 @@ function log(message, level) {
   }
 }
 
-chrome.storage.sync.get(tc.settings, function (storage) {
+chrome.storage.sync.get(tc.settings, function loadSettings(storage) {
   tc.settings.keyBindings = storage.keyBindings; // Array
   if (storage.keyBindings.length == 0) {
     // if first initialization of 0.5.3
@@ -132,7 +132,9 @@ chrome.storage.sync.get(tc.settings, function (storage) {
 
   // ensure that there is a "display" binding (for upgrades from versions that had it as a separate binding)
   if (
-    tc.settings.keyBindings.filter((x) => x.action == "display").length == 0
+    tc.settings.keyBindings.filter(function isDisplayBinding(item) {
+      return item.action == "display";
+    }).length == 0
   ) {
     tc.settings.keyBindings.push({
       action: "display",
@@ -148,16 +150,18 @@ chrome.storage.sync.get(tc.settings, function (storage) {
 
 function getKeyBindings(action, what = "value") {
   try {
-    return tc.settings.keyBindings.find((item) => item.action === action)[what];
+    return tc.settings.keyBindings.find(function findKeyBinding(item) {
+      return item.action === action;
+    })[what];
   } catch (e) {
     return false;
   }
 }
 
 function setKeyBindings(action, value) {
-  tc.settings.keyBindings.find((item) => item.action === action)[
-    "value"
-  ] = value;
+  tc.settings.keyBindings.find(function findKeyBinding(item) {
+    return item.action === action;
+  })["value"] = value;
 }
 
 function defineVideoController() {
@@ -173,7 +177,7 @@ function defineVideoController() {
 
   // added to AUDIO / VIDEO DOM elements
   //    vsc = reference to the videoController
-  tc.videoController = function (target, parent) {
+  tc.videoController = function VideoController(target, parent) {
     if (target.vsc) {
       return target.vsc;
     }
@@ -182,7 +186,7 @@ function defineVideoController() {
 
     this.video = target;
     this.parent = target.parentElement || parent;
-    storedSpeed = tc.settings.speeds[target.currentSrc];
+    var storedSpeed = tc.settings.speeds[target.currentSrc];
     if (!tc.settings.rememberSpeed) {
       if (!storedSpeed) {
         log(
@@ -202,7 +206,7 @@ function defineVideoController() {
 
     this.div = this.initializeControls();
 
-    var mediaEventAction = function (event) {
+    var mediaEventAction = function handleMediaEvent(event) {
       storedSpeed = tc.settings.speeds[event.target.currentSrc];
       if (!tc.settings.rememberSpeed) {
         if (!storedSpeed) {
@@ -234,11 +238,11 @@ function defineVideoController() {
 
     target.addEventListener(
       "seeked",
-      (this.handleSeek = mediaEventAction.bind(this))
+      (this.handleSeeked = mediaEventAction.bind(this))
     );
 
-    var targetObserver = new MutationObserver((mutations) => {
-      mutations.forEach((mutation) => {
+    this.targetObserver = new MutationObserver(function observeTarget(mutations) {
+      mutations.forEach(function observeMutation(mutation) {
         if (
           mutation.type === "attributes" &&
           (mutation.attributeName === "src" ||
@@ -254,15 +258,18 @@ function defineVideoController() {
         }
       });
     });
-    targetObserver.observe(target, {
+    this.targetObserver.observe(target, {
       attributeFilter: ["src", "currentSrc"]
     });
   };
 
-  tc.videoController.prototype.remove = function () {
+  tc.videoController.prototype.remove = function removeVideoController() {
     this.div.remove();
     this.video.removeEventListener("play", this.handlePlay);
-    this.video.removeEventListener("seek", this.handleSeek);
+    this.video.removeEventListener("seeked", this.handleSeeked);
+    if (this.targetObserver) {
+      this.targetObserver.disconnect();
+    }
     delete this.video.vsc;
     let idx = tc.mediaElements.indexOf(this.video);
     if (idx != -1) {
@@ -270,7 +277,7 @@ function defineVideoController() {
     }
   };
 
-  tc.videoController.prototype.initializeControls = function () {
+  tc.videoController.prototype.initializeControls = function initializeControls() {
     log("initializeControls Begin", 5);
     const document = this.video.ownerDocument;
     const speed = this.video.playbackRate.toFixed(2);
@@ -317,17 +324,17 @@ function defineVideoController() {
     shadow.innerHTML = shadowTemplate;
     shadow.querySelector(".draggable").addEventListener(
       "mousedown",
-      (e) => {
+      function handleControllerDragMouseDown(e) {
         runAction(e.target.dataset["action"], false, e);
         e.stopPropagation();
       },
       true
     );
 
-    shadow.querySelectorAll("button").forEach(function (button) {
+    shadow.querySelectorAll("button").forEach(function addButtonListener(button) {
       button.addEventListener(
         "click",
-        (e) => {
+        function handleControllerButtonClick(e) {
           runAction(
             e.target.dataset["action"],
             getKeyBindings(e.target.dataset["action"]),
@@ -341,10 +348,14 @@ function defineVideoController() {
 
     shadow
       .querySelector("#controller")
-      .addEventListener("click", (e) => e.stopPropagation(), false);
+      .addEventListener("click", function stopControllerClick(e) {
+        e.stopPropagation();
+      }, false);
     shadow
       .querySelector("#controller")
-      .addEventListener("mousedown", (e) => e.stopPropagation(), false);
+      .addEventListener("mousedown", function stopControllerMouseDown(e) {
+        e.stopPropagation();
+      }, false);
 
     this.speedIndicator = shadow.querySelector("span");
     var fragment = document.createDocumentFragment();
@@ -382,13 +393,13 @@ function defineVideoController() {
 }
 
 function escapeStringRegExp(str) {
-  matchOperatorsRe = /[|\\{}()[\]^$+*?.]/g;
+  var matchOperatorsRe = /[|\\{}()[\]^$+*?.]/g;
   return str.replace(matchOperatorsRe, "\\$&");
 }
 
 function isBlacklisted() {
-  blacklisted = false;
-  tc.settings.blacklist.split("\n").forEach((match) => {
+  var blacklisted = false;
+  tc.settings.blacklist.split("\n").forEach(function processBlacklistEntry(match) {
     match = match.replace(regStrip, "");
     if (match.length == 0) {
       return;
@@ -428,10 +439,18 @@ function refreshCoolDown() {
   if (coolDown) {
     clearTimeout(coolDown);
   }
-  coolDown = setTimeout(function () {
+  coolDown = setTimeout(function resetCoolDown() {
     coolDown = false;
   }, 1000);
   log("End refreshCoolDown", 5);
+}
+
+function scheduleIdleCallback(callback) {
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(callback, { timeout: 1000 });
+  } else {
+    window.setTimeout(callback, 0);
+  }
 }
 
 function setupListener() {
@@ -459,7 +478,7 @@ function setupListener() {
     log("Storing lastSpeed in settings for the rememberSpeed feature", 5);
     tc.settings.lastSpeed = speed;
     log("Syncing chrome settings for lastSpeed", 5);
-    chrome.storage.sync.set({ lastSpeed: speed }, function () {
+    chrome.storage.sync.set({ lastSpeed: speed }, function storageSpeedSaved() {
       log("Speed setting saved: " + speed, 5);
     });
     // show the controller for 1000ms if it's hidden.
@@ -468,7 +487,7 @@ function setupListener() {
 
   document.addEventListener(
     "ratechange",
-    function (event) {
+    function handleRateChange(event) {
       if (coolDown) {
         log("Speed event propagation blocked", 4);
         event.stopImmediatePropagation();
@@ -500,14 +519,14 @@ function initializeWhenReady(document) {
   if (isBlacklisted()) {
     return;
   }
-  window.onload = () => {
+  window.onload = function handleWindowLoad() {
     initializeNow(window.document);
   };
   if (document) {
     if (document.readyState === "complete") {
       initializeNow(document);
     } else {
-      document.onreadystatechange = () => {
+      document.onreadystatechange = function handleReadyStateChange() {
         if (document.readyState === "complete") {
           initializeNow(document);
         }
@@ -571,10 +590,10 @@ function initializeNow(document) {
     if (inIframe()) docs.push(window.top.document);
   } catch (e) {}
 
-  docs.forEach(function (doc) {
+  docs.forEach(function addKeydownListener(doc) {
     doc.addEventListener(
       "keydown",
-      function (event) {
+      function handleKeydown(event) {
         var keyCode = event.keyCode;
         log("Processing keydown event: " + keyCode, 6);
 
@@ -606,7 +625,9 @@ function initializeNow(document) {
           return false;
         }
 
-        var item = tc.settings.keyBindings.find((item) => item.key === keyCode);
+        var item = tc.settings.keyBindings.find(function findKeyBindingByKey(item) {
+          return item.key === keyCode;
+        });
         if (item) {
           runAction(item.action, item.value);
           if (item.force === "true") {
@@ -656,14 +677,14 @@ function initializeNow(document) {
     }
   }
 
-  var documentAndShadowRootObserver = new MutationObserver(function (mutations) {
+  var documentAndShadowRootObserver = new MutationObserver(function observeDocumentMutations(mutations) {
     // Process the DOM nodes lazily
-    requestIdleCallback(
-      (_) => {
-        mutations.forEach(function (mutation) {
+    scheduleIdleCallback(
+      function processMutations() {
+        mutations.forEach(function processMutation(mutation) {
           switch (mutation.type) {
             case "childList":
-              mutation.addedNodes.forEach(function (node) {
+              mutation.addedNodes.forEach(function processAddedNode(node) {
                 if (typeof node === "function") return;
                 if (node === document.documentElement) {
                   // This happens on sites that use document.write, e.g. watch.sling.com
@@ -674,7 +695,7 @@ function initializeNow(document) {
                 }
                 checkForVideoAndShadowRoot(node, node.parentNode || mutation.target, true);
               });
-              mutation.removedNodes.forEach(function (node) {
+              mutation.removedNodes.forEach(function processRemovedNode(node) {
                 if (typeof node === "function") return;
                 checkForVideoAndShadowRoot(node, node.parentNode || mutation.target, false);
               });
@@ -686,9 +707,9 @@ function initializeNow(document) {
                 || mutation.target.nodeName === 'APPLE-TV-PLUS-PLAYER'
               ) {
                 var flattenedNodes = getShadow(document.body);
-                var nodes = flattenedNodes.filter(
-                  (x) => x.tagName == "VIDEO"
-                );
+                var nodes = flattenedNodes.filter(function isVideoNode(node) {
+                  return node.tagName == "VIDEO";
+                });
                 for (let node of nodes) {
                   // only add vsc the first time for the apple-tv case (the attribute change is triggered every time you click the vsc)
                   if (node.vsc && mutation.target.nodeName === 'APPLE-TV-PLUS-PLAYER')
@@ -701,11 +722,10 @@ function initializeNow(document) {
               break;
           }
         });
-      },
-      { timeout: 1000 }
+      }
     );
   });
-  documentAndShadowRootObserverOptions = {
+  var documentAndShadowRootObserverOptions = {
     attributeFilter: ["aria-hidden", "data-focus-method"],
     childList: true,
     subtree: true
@@ -713,21 +733,21 @@ function initializeNow(document) {
   documentAndShadowRootObserver.observe(document, documentAndShadowRootObserverOptions);
 
   const mediaTagSelector = tc.settings.audioBoolean ? "video,audio" : "video";
-  mediaTags = Array.from(document.querySelectorAll(mediaTagSelector));
+  var mediaTags = Array.from(document.querySelectorAll(mediaTagSelector));
 
-  document.querySelectorAll("*").forEach((element) => {
+  document.querySelectorAll("*").forEach(function observeElementShadowRoot(element) {
     if (element.shadowRoot) {
       documentAndShadowRootObserver.observe(element.shadowRoot, documentAndShadowRootObserverOptions);
       mediaTags.push(...element.shadowRoot.querySelectorAll(mediaTagSelector));
     };
   });
 
-  mediaTags.forEach(function (video) {
+  mediaTags.forEach(function initializeVideoController(video) {
     video.vsc = new tc.videoController(video);
   });
 
   var frameTags = document.getElementsByTagName("iframe");
-  Array.prototype.forEach.call(frameTags, function (frame) {
+  Array.prototype.forEach.call(frameTags, function initializeFrame(frame) {
     // Ignore frames we don't have permission to access (different origin).
     try {
       var childDocument = frame.contentDocument;
@@ -768,7 +788,7 @@ function runAction(action, value, e) {
     var targetController = e.target.getRootNode().host;
   }
 
-  mediaTags.forEach(function (v) {
+  mediaTags.forEach(function runActionOnMedia(v) {
     var controller = v.vsc.div;
 
     // Don't change video speed if the video has a different controller
@@ -817,7 +837,7 @@ function runAction(action, value, e) {
           clearTimeout(controller.blinkTimeOut);
           controller.classList.remove("vsc-hidden");
           controller.blinkTimeOut = setTimeout(
-            () => {
+            function hideBlinkController() {
               controller.classList.add("vsc-hidden");
               controller.blinkTimeOut = undefined;
             },
@@ -924,22 +944,22 @@ function handleDrag(video, e) {
     parseInt(shadowController.style.top)
   ];
 
-  const startDragging = (e) => {
+  function startDragging(e) {
     let style = shadowController.style;
     let dx = e.clientX - initialMouseXY[0];
     let dy = e.clientY - initialMouseXY[1];
     style.left = initialControllerXY[0] + dx + "px";
     style.top = initialControllerXY[1] + dy + "px";
-  };
+  }
 
-  const stopDragging = () => {
+  function stopDragging() {
     parentElement.removeEventListener("mousemove", startDragging);
     parentElement.removeEventListener("mouseup", stopDragging);
     parentElement.removeEventListener("mouseleave", stopDragging);
 
     shadowController.classList.remove("dragging");
     video.classList.remove("vcs-dragging");
-  };
+  }
 
   parentElement.addEventListener("mouseup", stopDragging);
   parentElement.addEventListener("mouseleave", stopDragging);
@@ -953,7 +973,7 @@ function showController(controller) {
 
   if (timer) clearTimeout(timer);
 
-  timer = setTimeout(function () {
+  timer = setTimeout(function hideController() {
     controller.classList.remove("vcs-show");
     timer = false;
     log("Hiding controller", 5);

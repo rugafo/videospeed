@@ -184,7 +184,7 @@ function validate() {
   var status = document.getElementById("status");
   var blacklist = document.getElementById("blacklist");
 
-  blacklist.value.split("\n").forEach((match) => {
+  blacklist.value.split("\n").forEach(function validateBlacklistEntry(match) {
     match = match.replace(regStrip, "");
     
     if (match.startsWith("/")) {
@@ -215,9 +215,9 @@ function save_options() {
     return;
   }
   keyBindings = [];
-  Array.from(document.querySelectorAll(".customs")).forEach((item) =>
-    createKeyBindings(item)
-  ); // Remove added shortcuts
+  Array.from(document.querySelectorAll(".customs")).forEach(function collectKeyBindings(item) {
+    createKeyBindings(item);
+  }); // Remove added shortcuts
 
   var rememberSpeed = document.getElementById("rememberSpeed").checked;
   var forceLastSavedSpeed = document.getElementById("forceLastSavedSpeed").checked;
@@ -251,11 +251,11 @@ function save_options() {
       keyBindings: keyBindings,
       blacklist: blacklist.replace(regStrip, "")
     },
-    function () {
+    function optionsSaved() {
       // Update status to let user know options were saved.
       var status = document.getElementById("status");
       status.textContent = "Options saved";
-      setTimeout(function () {
+      setTimeout(function clearOptionsStatus() {
         status.textContent = "";
       }, 1000);
     }
@@ -264,7 +264,7 @@ function save_options() {
 
 // Restores options from chrome.storage
 function restore_options() {
-  chrome.storage.sync.get(tcDefaults, function (storage) {
+  chrome.storage.sync.get(tcDefaults, function optionsLoaded(storage) {
     document.getElementById("rememberSpeed").checked = storage.rememberSpeed;
     document.getElementById("forceLastSavedSpeed").checked = storage.forceLastSavedSpeed;
     document.getElementById("audioBoolean").checked = storage.audioBoolean;
@@ -275,7 +275,9 @@ function restore_options() {
     document.getElementById("blacklist").value = storage.blacklist;
 
     // ensure that there is a "display" binding for upgrades from versions that had it as a separate binding
-    if (storage.keyBindings.filter((x) => x.action == "display").length == 0) {
+    if (storage.keyBindings.filter(function isDisplayBinding(item) {
+      return item.action == "display";
+    }).length == 0) {
       storage.keyBindings.push({
         action: "display",
         value: 0,
@@ -327,15 +329,17 @@ function restore_options() {
 }
 
 function restore_defaults() {
-  chrome.storage.sync.set(tcDefaults, function () {
+  chrome.storage.sync.set(tcDefaults, function defaultsRestored() {
     restore_options();
     document
       .querySelectorAll(".removeParent")
-      .forEach((button) => button.click()); // Remove added shortcuts
+      .forEach(function removeAddedShortcut(button) {
+        button.click();
+      }); // Remove added shortcuts
     // Update status to let user know options were saved.
     var status = document.getElementById("status");
     status.textContent = "Default options restored";
-    setTimeout(function () {
+    setTimeout(function clearRestoreStatus() {
       status.textContent = "";
     }, 1000);
   });
@@ -344,10 +348,25 @@ function restore_defaults() {
 function show_experimental() {
   document
     .querySelectorAll(".customForce")
-    .forEach((item) => (item.style.display = "inline-block"));
+    .forEach(function showCustomForce(item) {
+      item.style.display = "inline-block";
+    });
 }
 
-document.addEventListener("DOMContentLoaded", function () {
+function removeShortcut(event) {
+  event.target.parentNode.remove();
+}
+
+function changeCustomAction(event) {
+  if (customActionsNoValues.includes(event.target.value)) {
+    event.target.nextElementSibling.nextElementSibling.disabled = true;
+    event.target.nextElementSibling.nextElementSibling.value = 0;
+  } else {
+    event.target.nextElementSibling.nextElementSibling.disabled = false;
+  }
+}
+
+document.addEventListener("DOMContentLoaded", function initializeOptions() {
   restore_options();
 
   document.getElementById("save").addEventListener("click", save_options);
@@ -366,31 +385,22 @@ document.addEventListener("DOMContentLoaded", function () {
     funcName(event);
   }
 
-  document.addEventListener("keypress", (event) => {
+  document.addEventListener("keypress", function handleCustomValueKeypress(event) {
     eventCaller(event, "customValue", inputFilterNumbersOnly);
   });
-  document.addEventListener("focus", (event) => {
+  document.addEventListener("focus", function handleCustomKeyFocus(event) {
     eventCaller(event, "customKey", inputFocus);
   });
-  document.addEventListener("blur", (event) => {
+  document.addEventListener("blur", function handleCustomKeyBlur(event) {
     eventCaller(event, "customKey", inputBlur);
   });
-  document.addEventListener("keydown", (event) => {
+  document.addEventListener("keydown", function handleCustomKeyDown(event) {
     eventCaller(event, "customKey", recordKeyPress);
   });
-  document.addEventListener("click", (event) => {
-    eventCaller(event, "removeParent", function () {
-      event.target.parentNode.remove();
-    });
+  document.addEventListener("click", function handleRemoveShortcut(event) {
+    eventCaller(event, "removeParent", removeShortcut);
   });
-  document.addEventListener("change", (event) => {
-    eventCaller(event, "customDo", function () {
-      if (customActionsNoValues.includes(event.target.value)) {
-        event.target.nextElementSibling.nextElementSibling.disabled = true;
-        event.target.nextElementSibling.nextElementSibling.value = 0;
-      } else {
-        event.target.nextElementSibling.nextElementSibling.disabled = false;
-      }
-    });
+  document.addEventListener("change", function handleCustomActionChange(event) {
+    eventCaller(event, "customDo", changeCustomAction);
   });
 });
