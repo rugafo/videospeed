@@ -1,5 +1,7 @@
-https://github.com/igrigorik/videospeed/releases/tag/v0.7.4のfork
+https://github.com/igrigorik/videospeed/releases/tag/v0.7.4
 
+<details>
+  <summary>fork</summary>
 # The science of accelerated playback
 
 **TL;DR: faster playback translates to better engagement and retention.**
